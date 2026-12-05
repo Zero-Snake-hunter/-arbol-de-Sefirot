@@ -43,52 +43,24 @@ Bot de acompañamiento espiritual cristiano interdenominacional vía WhatsApp.
 Agencia de marketing digital para PyMEs en Aguascalientes.
 - **Servicios:** Presencia Activa ($6k) | Atracción ($9k) | Conversión Total ($14k)
 - **Add-ons:** Meta Ads, Google Ads, TikTok, YouTube, WhatsApp Bot
-- **Correo:** contacto@distrito.digital (Hostinger SMTP)
+- **Correo:** Hostinger SMTP (dirección en `CLAUDE.local.md`)
 
 ---
 
 ## 🖥️ Infraestructura
 
 ### Cortana (servidor local)
-- **IP Tailscale:** `100.82.165.47`
-- **SSH:** `ssh jorge@100.82.165.47` (sin contraseña)
-- **WSL:** Ubuntu 24.04 en Windows 10
-- **OpenClaw:** puerto 18789 (bot de Telegram + WhatsApp)
-- **Drive montado:** `/mnt/g/Mi unidad/`
+- Datos de acceso en `CLAUDE.local.md`, que no se versiona
 
 ### Railway
 - FuchoMX API (FastAPI)
 - Árbol de Sefirot (Node.js)
 - n8n (pendiente instalar)
 
-### Google Drive estructura
-```
-/mnt/g/Mi unidad/Cortana_Documentos/
-├── Agents/          ← Skills de OpenClaw
-├── Excel/           ← Prospectos_DD.xlsx, Prospectos_FuchoMX.xlsx
-├── Templates/       ← Templates de correo
-├── Materiales_Envio/FuchoMX/  ← PDF + video demo
-└── Prospectos_DD/   ← Fichas de análisis
-```
-
----
-
 ## 🔧 Comandos frecuentes
 
 ### Cortana via SSH
-```bash
-# Conectar
-ssh jorge@100.82.165.47
-
-# Recargar OpenClaw
-ssh jorge@100.82.165.47 "systemctl --user restart openclaw-gateway"
-
-# Copiar skill a Cortana
-scp SKILL.md jorge@100.82.165.47:/home/jorge/.openclaw/skills/[nombre]/SKILL.md
-
-# Ver logs de Cortana
-ssh jorge@100.82.165.47 "systemctl --user status openclaw-gateway"
-```
+Los comandos están en `CLAUDE.local.md`.
 
 ### FuchoMX
 ```bash
@@ -129,7 +101,7 @@ gh repo clone Zero-Snake-hunter/-arbol-de-Sefirot
 - API Keys en Railway → variables de entorno del proyecto
 - Anthropic API Key → variable `ANTHROPIC_API_KEY`
 - GitHub token → `gh auth status` para verificar
-- Hostinger SMTP → `/home/jorge/send_email.py` en Cortana
+- Hostinger SMTP → ver `CLAUDE.local.md`
 
 ---
 
