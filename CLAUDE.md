@@ -25,7 +25,7 @@ digital en Aguascalientes, México. Trabajo con múltiples proyectos simultáneo
 App de Fantasy y Quiniela de Liga MX. 100% social, sin apuestas ni dinero.
 - **Repo:** `Zero-Snake-hunter/FuchoMX`
 - **Stack:** React Native (frontend) + FastAPI (backend) + MongoDB
-- **Deploy:** Railway
+- **Deploy:** Render (backend) y Cloudflare Pages (frontend). Ya no usa Railway.
 - **Módulos principales:**
   - FuchoQuiniela — predicción de resultados por jornada
   - FuchoOnce — fantasy lineup semanal
@@ -36,7 +36,7 @@ App de Fantasy y Quiniela de Liga MX. 100% social, sin apuestas ni dinero.
 Bot de acompañamiento espiritual cristiano interdenominacional vía WhatsApp.
 - **Repo:** `Zero-Snake-hunter/-arbol-de-Sefirot`
 - **Stack:** Node.js + Claude Haiku + WhatsApp Cloud API
-- **Deploy:** Railway
+- **Deploy:** este código (`index.js`) ya no corre en Railway: la prueba de Railway venció y el servicio está dado de baja. Cómo corre hoy: ver `CLAUDE.local.md`.
 - **Estado:** Pendiente verificación Meta para acceso público
 
 ### Distrito Digital (DD)
@@ -52,10 +52,14 @@ Agencia de marketing digital para PyMEs en Aguascalientes.
 ### Cortana (servidor local)
 - Datos de acceso en `CLAUDE.local.md`, que no se versiona
 
-### Railway
+### Render
 - FuchoMX API (FastAPI)
-- Árbol de Sefirot (Node.js)
-- n8n (pendiente instalar)
+- Bot de Telegram de Pokétarot (desde dic-2026, webhook)
+- Lista Negra 69-B API (desde dic-2026; cron semanal en Cloudflare Worker `listanegra-cron`)
+
+### Railway (inactivo desde oct-2026)
+- La prueba venció; los servicios de FuchoMX, Árbol de Sefirot, Pokétarot y Lista Negra están dados de baja (histórico).
+- n8n (pendiente instalar; elegir dónde)
 
 ## 🔧 Comandos frecuentes
 
@@ -75,7 +79,7 @@ gh issue create --repo Zero-Snake-hunter/FuchoMX --title "título" --body "descr
 
 # Push y deploy
 git add . && git commit -m "feat: descripción" && git push
-# Railway despliega automáticamente
+# Render despliega automáticamente
 ```
 
 ### Árbol de Sefirot
@@ -88,7 +92,7 @@ gh repo clone Zero-Snake-hunter/-arbol-de-Sefirot
 ## 🔴 Reglas críticas
 
 - **NUNCA** hacer push a main sin revisar que no hay jornadas activas en FuchoMX
-- **NUNCA** modificar variables de entorno en Railway sin confirmación
+- **NUNCA** modificar variables de entorno en Render u otro hosting sin confirmación
 - **NUNCA** borrar archivos — mover a carpeta backup o usar git
 - **NUNCA** enviar correos o mensajes sin confirmación explícita de Jorge
 - **NUNCA** commitear credenciales, tokens o contraseñas
@@ -98,7 +102,7 @@ gh repo clone Zero-Snake-hunter/-arbol-de-Sefirot
 
 ## 📧 Credenciales y accesos (referencias, no valores)
 
-- API Keys en Railway → variables de entorno del proyecto
+- API Keys → variables de entorno del servicio donde corre (Render para FuchoMX)
 - Anthropic API Key → variable `ANTHROPIC_API_KEY`
 - GitHub token → `gh auth status` para verificar
 - Hostinger SMTP → ver `CLAUDE.local.md`
