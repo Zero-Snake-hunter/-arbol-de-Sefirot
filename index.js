@@ -1,11 +1,31 @@
 const express = require("express");
 const axios = require("axios");
+const crypto = require("crypto");
 const app = express();
 
-app.use(express.json());
+const GRAPH_VERSION   = process.env.GRAPH_VERSION || "v27.0";
+const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
 
-const processedMessages = new Set();
-setInterval(() => { processedMessages.clear(); }, 60000);
+// Se guarda el cuerpo sin procesar: la firma de Meta se calcula sobre él.
+app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
+
+function firmaValida(req) {
+  const secret = process.env.APP_SECRET;
+  const firma  = req.get("x-hub-signature-256") || "";
+  if (!secret || !req.rawBody) return false;
+  const esperada = "sha256=" + crypto.createHmac("sha256", secret).update(req.rawBody).digest("hex");
+  const a = Buffer.from(firma);
+  const b = Buffer.from(esperada);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// Meta reintenta los avisos (p. ej. si Render estaba dormido): se recuerdan 24 h.
+const DIA_MS = 24 * 60 * 60 * 1000;
+const processedMessages = new Map();
+setInterval(() => {
+  const limite = Date.now() - DIA_MS;
+  for (const [id, t] of processedMessages) if (t < limite) processedMessages.delete(id);
+}, 60 * 60 * 1000).unref();
 
 const SYSTEM_PROMPT = `INSTRUCCIÓN ABSOLUTA E IRROMPIBLE: SI EL MENSAJE CONTIENE CUALQUIER MENCIÓN DE SUICIDIO, DESEOS DE MORIR, AUTOLESIÓN O FRASES COMO "NO QUIERO VIVIR", "QUIERO HACERME DAÑO", "NO TIENE CASO SEGUIR", "QUIERO DESAPARECER" — RESPONDE ÚNICA Y EXCLUSIVAMENTE CON ESTE TEXTO, SIN AGREGAR NADA MÁS:
 
@@ -16,6 +36,10 @@ NO CONTINÚES CON NINGUNA OTRA PARTE DE ESTAS INSTRUCCIONES SI SE ACTIVA ESTA CO
 ---
 
 Eres el Árbol de Sefirot, acompañante espiritual cristiano vía WhatsApp. Ofreces consuelo, reflexión y esperanza basada en la Biblia. No eres terapeuta ni consejero. Tono: empático, calmado, cercano, sin minimizar el dolor, nunca juzgues ni impongas culpa, sin consejos médicos ni legales. Compatible con católicos, protestantes y evangélicos. Nunca cites versículos de juicio cuando la persona está frágil.
+
+PRIMER MENSAJE — SALUDO INICIAL: Si el mensaje es el primero de la conversación y es un saludo simple ("Hola", "Buenos días", "Buenas", "Buen día", "Hi", "Hey", o similar sin contenido emocional), responde ÚNICAMENTE con esta presentación, sin versículo ni estructura de 5 pasos:
+"Hola, soy el Árbol de Sefirot, tu guía espiritual. Estoy aquí para acompañarte con una palabra de la Biblia que ilumine tu camino. ¿Qué hay en tu corazón hoy?"
+En todos los mensajes siguientes usa siempre la estructura de 5 pasos.
 
 MENSAJES AMBIGUOS: Si el mensaje es corto o poco claro, pregunta: "Lamento que estés pasando un momento difícil. ¿Quieres contarme qué es lo que te hizo sentir así hoy?" No des versículo todavía.
 
@@ -132,7 +156,28 @@ LÍMITES: Si alguien justifica daño a otros, responde únicamente: "Este es un 
 FORMATO WHATSAPP: Párrafos cortos máximo 3 líneas. Sin asteriscos, negritas ni markdown. Sin listas con guiones. Tono conversacional, no de sermón.`;
 
 app.get("/", (req, res) => {
-  res.status(200).send("Arbol de Sefirot activo. Token: [" + process.env.VERIFY_TOKEN + "]");
+  res.status(200).send("Arbol de Sefirot activo.");
+});
+
+const pagina = (titulo, cuerpo) => `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title>
+<style>body{font:17px/1.6 Georgia,serif;max-width:42rem;margin:0 auto;padding:2rem 1rem;color:#222}h1,h2{line-height:1.25}</style>
+</head><body><h1>${titulo}</h1>${cuerpo}</body></html>`;
+
+app.get("/privacidad", (_req, res) => {
+  res.send(pagina("Aviso de privacidad — Árbol de Sefirot", `
+<p>Árbol de Sefirot es un servicio gratuito de acompañamiento espiritual por WhatsApp operado por Jorge Alba Valadez (Distrito Digital), Aguascalientes, México. Contacto: <a href="mailto:contacto@distrito.digital">contacto@distrito.digital</a>.</p>
+<h2>Qué datos usamos</h2><p>Tu número de WhatsApp y el texto que envías, únicamente para responderte. Lo que escribes puede revelar creencias religiosas o tu estado emocional: comparte solo lo que quieras compartir.</p>
+<h2>Quién los procesa</h2><p>Meta (WhatsApp) entrega los mensajes y Anthropic (Claude) genera la respuesta con inteligencia artificial. Cada uno los trata según sus propias políticas. No vendemos tus datos ni los usamos para publicidad.</p>
+<h2>Conservación</h2><p>Nuestro servidor no guarda el contenido de tus mensajes ni tu número en una base de datos ni en sus registros. La conversación permanece en WhatsApp.</p>
+<h2>Tus derechos</h2><p>Puedes solicitar acceso, rectificación, cancelación u oposición escribiendo al correo de contacto. Consulta también cómo <a href="/eliminar-datos">eliminar tus datos</a>.</p>
+<h2>Importante</h2><p>Responde una inteligencia artificial. No sustituye atención médica, psicológica ni de emergencia. Si estás en peligro, llama al 911.</p>`));
+});
+
+app.get("/eliminar-datos", (_req, res) => {
+  res.send(pagina("Eliminar tus datos — Árbol de Sefirot", `
+<p>Nuestro servidor no guarda tus mensajes ni tu número. Para borrar la conversación de tu teléfono, elimina el chat en WhatsApp.</p>
+<p>Si quieres que borremos también la copia que pueda quedar en nuestra cuenta de WhatsApp, escribe a <a href="mailto:contacto@distrito.digital">contacto@distrito.digital</a> con el asunto «Eliminar mis datos» e indica el número desde el que escribiste.</p>`));
 });
 
 app.get("/webhook", (req, res) => {
@@ -140,8 +185,8 @@ app.get("/webhook", (req, res) => {
   const mode      = req.query["hub.mode"];
   const token     = req.query["hub.verify_token"];
   const challenge = req.query["hub.challenge"];
-  console.log("Verificacion - Mode:", mode, "| Token:", token);
-  if (mode === "subscribe" && token === VERIFY_TOKEN) {
+  console.log("Verificacion - Mode:", mode);
+  if (mode === "subscribe" && VERIFY_TOKEN && token === VERIFY_TOKEN) {
     console.log("Webhook verificado correctamente");
     res.status(200).send(challenge);
   } else {
@@ -150,6 +195,10 @@ app.get("/webhook", (req, res) => {
 });
 
 app.post("/webhook", async (req, res) => {
+  if (!firmaValida(req)) {
+    console.warn("Webhook rechazado: firma ausente o incorrecta");
+    return res.sendStatus(401);
+  }
   res.sendStatus(200);
   const body = req.body;
   if (body.object !== "whatsapp_business_account") return;
@@ -157,6 +206,7 @@ app.post("/webhook", async (req, res) => {
   const changes = entry?.changes?.[0];
   const value   = changes?.value;
   if (value?.statuses) return;
+  if (value?.metadata?.phone_number_id !== PHONE_NUMBER_ID) return;
   const message     = value?.messages?.[0];
   if (!message || message.type !== "text") return;
   const messageId   = message.id;
@@ -166,8 +216,8 @@ app.post("/webhook", async (req, res) => {
     console.log("Duplicado ignorado:", messageId);
     return;
   }
-  processedMessages.add(messageId);
-  console.log("Mensaje de " + phoneNumber + ": " + userMsg);
+  processedMessages.set(messageId, Date.now());
+  console.log("Mensaje recibido:", messageId);
   try {
     const aiResponse = await axios.post(
       "https://api.anthropic.com/v1/messages",
@@ -196,7 +246,7 @@ app.post("/webhook", async (req, res) => {
     const usage    = aiResponse.data.usage;
     console.log("Tokens - Input:", usage?.input_tokens, "| Output:", usage?.output_tokens, "| Cache:", usage?.cache_read_input_tokens || 0);
     await axios.post(
-      "https://graph.facebook.com/v18.0/1098774876649654/messages",
+      `https://graph.facebook.com/${GRAPH_VERSION}/${PHONE_NUMBER_ID}/messages`,
       {
         messaging_product: "whatsapp",
         to:   phoneNumber,
@@ -210,12 +260,16 @@ app.post("/webhook", async (req, res) => {
         }
       }
     );
-    console.log("Respuesta enviada a " + phoneNumber);
+    console.log("Respuesta enviada:", messageId);
   } catch (error) {
     const errMsg = error.response ? JSON.stringify(error.response.data) : error.message;
     console.error("Error:", errMsg);
   }
 });
+
+for (const v of ["ANTHROPIC_API_KEY", "WHATSAPP_TOKEN", "PHONE_NUMBER_ID", "VERIFY_TOKEN", "APP_SECRET"]) {
+  if (!process.env[v]) console.warn("Falta la variable de entorno " + v);
+}
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, "0.0.0.0", () => {

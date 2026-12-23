@@ -1,0 +1,26 @@
+# Blueprint de Render para Árbol de Sefirot (WhatsApp Cloud API).
+# Webhook en Meta: <URL de Render>/webhook
+# El plan gratis duerme tras 15 min; el primer mensaje tarda más y Meta reintenta.
+services:
+  - type: web
+    name: arbol-de-sefirot
+    runtime: node
+    plan: free
+    branch: main
+    autoDeploy: true
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: PHONE_NUMBER_ID
+        value: "1153508944509447"
+      # Render lo genera; se copia de su panel a Meta.
+      - key: VERIFY_TOKEN
+        generateValue: true
+      # Secretos: Render los pide al crear el Blueprint (no van en el repo).
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: APP_SECRET
+        sync: false
