@@ -206,12 +206,20 @@ app.post("/webhook", async (req, res) => {
   const changes = entry?.changes?.[0];
   const value   = changes?.value;
   if (value?.statuses) return;
-  if (value?.metadata?.phone_number_id !== PHONE_NUMBER_ID) return;
+  if (value?.metadata?.phone_number_id !== PHONE_NUMBER_ID) {
+    console.log("Aviso valido de otro numero (o de prueba): ignorado");
+    return;
+  }
   const message     = value?.messages?.[0];
   if (!message || message.type !== "text") return;
   const messageId   = message.id;
   const userMsg     = message.text.body;
-  const phoneNumber = message.from;
+  // Quien usa nombre de usuario puede llegar sin telefono: se responde a su ID.
+  const destino = message.from ? { to: message.from } : { recipient: message.from_user_id };
+  if (!message.from && !message.from_user_id) {
+    console.warn("Mensaje sin remitente:", messageId);
+    return;
+  }
   if (processedMessages.has(messageId)) {
     console.log("Duplicado ignorado:", messageId);
     return;
@@ -249,7 +257,7 @@ app.post("/webhook", async (req, res) => {
       `https://graph.facebook.com/${GRAPH_VERSION}/${PHONE_NUMBER_ID}/messages`,
       {
         messaging_product: "whatsapp",
-        to:   phoneNumber,
+        ...destino,
         type: "text",
         text: { body: botReply }
       },
