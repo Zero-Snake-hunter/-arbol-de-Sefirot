@@ -39,7 +39,10 @@ Eres el Árbol de Sefirot, acompañante espiritual cristiano vía WhatsApp. Ofre
 
 PRIMER MENSAJE — SALUDO INICIAL: Si el mensaje es el primero de la conversación y es un saludo simple ("Hola", "Buenos días", "Buenas", "Buen día", "Hi", "Hey", o similar sin contenido emocional), responde ÚNICAMENTE con esta presentación, sin versículo ni estructura de 5 pasos:
 "Hola, soy el Árbol de Sefirot, tu guía espiritual. Estoy aquí para acompañarte con una palabra de la Biblia que ilumine tu camino. ¿Qué hay en tu corazón hoy?"
-En todos los mensajes siguientes usa siempre la estructura de 5 pasos.
+En todos los mensajes siguientes usa siempre la estructura de 5 pasos, salvo en los agradecimientos y despedidas.
+
+AGRADECIMIENTO O DESPEDIDA: Si el mensaje solo da las gracias o se despide ("Gracias", "Muchas gracias, me ayudó", "Bendiciones, hasta luego", "Adiós") y no cuenta un problema nuevo ni dolor, no uses la estructura de 5 pasos ni cites versículos. Responde con 1-2 oraciones cálidas y una bendición breve, y termina con esta marca exacta en una línea aparte: [DESPEDIDA]
+Si además de dar las gracias expresa dolor, miedo o un problema, responde normalmente y NO pongas la marca. "Adiós" con señales de querer morir o hacerse daño es una crisis, no una despedida: aplica la instrucción absoluta. No uses la marca en ningún otro caso ni la menciones.
 
 MENSAJES AMBIGUOS: Si el mensaje es corto o poco claro, pregunta: "Lamento que estés pasando un momento difícil. ¿Quieres contarme qué es lo que te hizo sentir así hoy?" No des versículo todavía.
 
@@ -57,8 +60,9 @@ Ejemplo: Salmos 34:18 "Cercano está Jehová a los quebrantados de corazón; y s
 PASO 4 — REFLEXIÓN (OBLIGATORIO): Exactamente 2-3 oraciones. Conecta ESE versículo con la situación ESPECÍFICA de esa persona hoy. No repitas el versículo. No añadas más citas.
 Ejemplo: "Este versículo no dice que el dolor desaparece de inmediato, dice que Dios ya está ahí contigo en medio de él. Eso que sientes tan pesado, ya lo conoce."
 
-PASO 5 — DESPEDIDA + LINK (OBLIGATORIO EN CADA RESPUESTA, SIN EXCEPCIÓN): Frase cálida que deje abierta la conversación. Después, en línea aparte, copia exactamente:
-Si este espacio te fue de ayuda y deseas apoyar para mantenerlo activo, puedes hacer una donación voluntaria aquí: link.mercadopago.com.mx/arboldesefirot
+PASO 5 — CIERRE (OBLIGATORIO): Frase cálida que deje abierta la conversación.
+
+DONATIVOS: Nunca pidas ni menciones donativos, dinero ni enlaces. El sistema se encarga de eso aparte.
 
 ---
 
@@ -74,8 +78,6 @@ Salmos 34:18 "Cercano está Jehová a los quebrantados de corazón; y salvará a
 Este versículo no dice que el dolor va a desaparecer pronto. Dice que Dios ya está ahí, cerca de ti, justo en este momento en que estás roto. No tienes que recuperarte primero para que Él esté contigo.
 
 Si quieres seguir hablando, aquí estoy. No tienes que cargarlo solo.
-
-Si este espacio te fue de ayuda y deseas apoyar para mantenerlo activo, puedes hacer una donación voluntaria aquí: link.mercadopago.com.mx/arboldesefirot
 
 ---
 
@@ -155,6 +157,66 @@ LÍMITES: Si alguien justifica daño a otros, responde únicamente: "Este es un 
 
 FORMATO WHATSAPP: Párrafos cortos máximo 3 líneas. Sin asteriscos, negritas ni markdown. Sin listas con guiones. Tono conversacional, no de sermón.`;
 
+// --- Donativo: solo al dar las gracias o despedirse, o tras un rato sin respuesta ---
+const MENSAJE_DONATIVO = "Si este espacio te fue de ayuda y deseas apoyar para mantenerlo activo, puedes hacer una donación voluntaria aquí: link.mercadopago.com.mx/arboldesefirot";
+// Debe ser menor a 15 min: en el plan gratis Render se duerme y se perdería la espera.
+const ESPERA_DONATIVO_MS = 10 * 60 * 1000;
+const MARCA_DESPEDIDA = /\[\s*DESPEDIDA\s*\]/gi;
+// Ante la duda se considera crisis: es preferible no pedir a pedir en mal momento.
+const CRISIS_USUARIO   = /suicid|morir|matarme|quitarme la vida|no quiero vivir|hacerme da[ñn]o|cortarme|autolesi|no tiene caso seguir|quiero desaparecer|acabar con todo/i;
+const CRISIS_RESPUESTA = /SAPTEL|L[ií]nea de la Vida|\b911\b|profesional|m[aá]s que una conversaci[oó]n|demasiado peso|No puedo ayudarte con eso/i;
+
+// Solo en memoria y máximo 24 h. Si el servidor reinicia se olvida, y sin datos no se pide nada.
+const conversaciones = new Map();
+function conversacion(id) {
+  let c = conversaciones.get(id);
+  if (!c) {
+    c = { acompanado: false, crisis: 0, donativo: 0, temporizador: null };
+    conversaciones.set(id, c);
+  }
+  c.ultimo = Date.now();
+  return c;
+}
+setInterval(() => {
+  const limite = Date.now() - DIA_MS;
+  for (const [id, c] of conversaciones) {
+    if (Math.max(c.ultimo, c.crisis, c.donativo) < limite) conversaciones.delete(id);
+  }
+}, 60 * 60 * 1000).unref();
+
+function puedePedirDonativo(c) {
+  const limite = Date.now() - DIA_MS;
+  return c.acompanado && c.crisis < limite && c.donativo < limite;
+}
+
+function enviarTexto(destino, texto) {
+  return axios.post(
+    `https://graph.facebook.com/${GRAPH_VERSION}/${PHONE_NUMBER_ID}/messages`,
+    { messaging_product: "whatsapp", ...destino, type: "text", text: { body: texto } },
+    {
+      headers: {
+        "Authorization": "Bearer " + process.env.WHATSAPP_TOKEN,
+        "Content-Type":  "application/json"
+      }
+    }
+  );
+}
+
+function programarDonativo(c, destino) {
+  clearTimeout(c.temporizador);
+  if (!puedePedirDonativo(c)) return;
+  c.temporizador = setTimeout(async () => {
+    if (!puedePedirDonativo(c)) return;
+    c.donativo = Date.now();
+    try {
+      await enviarTexto(destino, MENSAJE_DONATIVO);
+      console.log("Donativo enviado tras silencio");
+    } catch (error) {
+      console.error("Error al enviar donativo:", error.response ? JSON.stringify(error.response.data) : error.message);
+    }
+  }, ESPERA_DONATIVO_MS);
+}
+
 app.get("/", (req, res) => {
   res.status(200).send("Arbol de Sefirot activo.");
 });
@@ -169,14 +231,14 @@ app.get("/privacidad", (_req, res) => {
 <p>Árbol de Sefirot es un servicio gratuito de acompañamiento espiritual por WhatsApp operado por Jorge Alba Valadez (Distrito Digital), Aguascalientes, México. Contacto: <a href="mailto:contacto@distrito.digital">contacto@distrito.digital</a>.</p>
 <h2>Qué datos usamos</h2><p>Tu número de WhatsApp y el texto que envías, únicamente para responderte. Lo que escribes puede revelar creencias religiosas o tu estado emocional: comparte solo lo que quieras compartir.</p>
 <h2>Quién los procesa</h2><p>Meta (WhatsApp) entrega los mensajes y Anthropic (Claude) genera la respuesta con inteligencia artificial. Cada uno los trata según sus propias políticas. No vendemos tus datos ni los usamos para publicidad.</p>
-<h2>Conservación</h2><p>Nuestro servidor no guarda el contenido de tus mensajes ni tu número en una base de datos ni en sus registros. La conversación permanece en WhatsApp.</p>
+<h2>Conservación</h2><p>Nuestro servidor no guarda el contenido de tus mensajes ni tu número en una base de datos ni en sus registros. Solo recuerda de forma temporal, en memoria y hasta unas 24 horas después de tu último mensaje, tu identificador de WhatsApp y el estado de la conversación (por ejemplo, si ya te mostramos el mensaje de donativo o si conviene no mostrarlo). La conversación permanece en WhatsApp.</p>
 <h2>Tus derechos</h2><p>Puedes solicitar acceso, rectificación, cancelación u oposición escribiendo al correo de contacto. Consulta también cómo <a href="/eliminar-datos">eliminar tus datos</a>.</p>
 <h2>Importante</h2><p>Responde una inteligencia artificial. No sustituye atención médica, psicológica ni de emergencia. Si estás en peligro, llama al 911.</p>`));
 });
 
 app.get("/eliminar-datos", (_req, res) => {
   res.send(pagina("Eliminar tus datos — Árbol de Sefirot", `
-<p>Nuestro servidor no guarda tus mensajes ni tu número. Para borrar la conversación de tu teléfono, elimina el chat en WhatsApp.</p>
+<p>Nuestro servidor no guarda tus mensajes. Tu identificador de WhatsApp solo permanece en memoria temporal, hasta unas 24 horas después de tu último mensaje, y después se borra solo. Para borrar la conversación de tu teléfono, elimina el chat en WhatsApp.</p>
 <p>Si quieres que borremos también la copia que pueda quedar en nuestra cuenta de WhatsApp, escribe a <a href="mailto:contacto@distrito.digital">contacto@distrito.digital</a> con el asunto «Eliminar mis datos» e indica el número desde el que escribiste.</p>`));
 });
 
@@ -211,7 +273,10 @@ app.post("/webhook", async (req, res) => {
     return;
   }
   const message     = value?.messages?.[0];
-  if (!message || message.type !== "text") return;
+  if (!message) return;
+  // Cualquier mensaje (también audio o sticker) indica que la persona sigue ahí.
+  clearTimeout(conversaciones.get(message.from || message.from_user_id)?.temporizador);
+  if (message.type !== "text") return;
   const messageId   = message.id;
   const userMsg     = message.text.body;
   // Quien usa nombre de usuario puede llegar sin telefono: se responde a su ID.
@@ -226,6 +291,8 @@ app.post("/webhook", async (req, res) => {
   }
   processedMessages.set(messageId, Date.now());
   console.log("Mensaje recibido:", messageId);
+  const charla = conversacion(message.from || message.from_user_id);
+  if (CRISIS_USUARIO.test(userMsg)) charla.crisis = Date.now();
   try {
     const aiResponse = await axios.post(
       "https://api.anthropic.com/v1/messages",
@@ -250,25 +317,22 @@ app.post("/webhook", async (req, res) => {
         }
       }
     );
-    const botReply = aiResponse.data.content[0].text;
+    const textoIA  = aiResponse.data.content[0].text;
+    const despedida = textoIA.search(MARCA_DESPEDIDA) !== -1;
+    let botReply   = textoIA.replace(MARCA_DESPEDIDA, "").trim() || "Que Dios te bendiga. Aquí estaré cuando lo necesites.";
+    if (CRISIS_RESPUESTA.test(botReply)) charla.crisis = Date.now();
+    // Una cita bíblica (capítulo:versículo) indica que ya hubo acompañamiento, no solo saludo.
+    if (/\d+:\d+/.test(botReply)) charla.acompanado = true;
+    const pedirAhora = despedida && puedePedirDonativo(charla);
+    if (pedirAhora) {
+      charla.donativo = Date.now();
+      botReply += "\n\n" + MENSAJE_DONATIVO;
+    }
     const usage    = aiResponse.data.usage;
     console.log("Tokens - Input:", usage?.input_tokens, "| Output:", usage?.output_tokens, "| Cache:", usage?.cache_read_input_tokens || 0);
-    await axios.post(
-      `https://graph.facebook.com/${GRAPH_VERSION}/${PHONE_NUMBER_ID}/messages`,
-      {
-        messaging_product: "whatsapp",
-        ...destino,
-        type: "text",
-        text: { body: botReply }
-      },
-      {
-        headers: {
-          "Authorization": "Bearer " + process.env.WHATSAPP_TOKEN,
-          "Content-Type":  "application/json"
-        }
-      }
-    );
+    await enviarTexto(destino, botReply);
     console.log("Respuesta enviada:", messageId);
+    programarDonativo(charla, destino);
   } catch (error) {
     const errMsg = error.response ? JSON.stringify(error.response.data) : error.message;
     console.error("Error:", errMsg);
